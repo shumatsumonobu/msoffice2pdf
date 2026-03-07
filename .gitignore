@@ -1,4 +1,11 @@
+# Dependencies
 node_modules/
+
+# IDE
 .vscode/
-web-demo/public/upload/*
-!web-demo/public/upload/
+
+# AI assistant
+.claude/
+
+# Test output (kept locally for manual inspection)
+__tests__/output/

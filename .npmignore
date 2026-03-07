@@ -1,4 +1,8 @@
-node_modules/
-web-demo/node_modules/
+# IDE
 .vscode/
-tests/
+
+# AI assistant
+.claude/
+
+# Tests
+__tests__/

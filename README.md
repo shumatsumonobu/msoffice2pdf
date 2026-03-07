@@ -1,244 +1,224 @@
-![msoffice2pdf](hero.svg)
-
-Convert Microsoft Office documents (ppt, pptx, doc, docx, xls, xlsx) to PDF.   
-Click [here](CHANGELOG.md) to see the change log.
-
 <p align="center">
-  <img src="hero2.svg" width="406">
+  <img src="screenshots/hero.png" width="380">
 </p>
 
-## Web Demo
-Click [here](web-demo/README.md) to learn how to use the web demo.
+<h1 align="center">msoffice2pdf</h1>
 
-## Evidence of PDF conversion results for office documents
-Evidence can be referenced by clicking [here](https://takuya-motoshima.github.io/msoffice2pdf/evidence/).
+<p align="center">
+  Node.js library to convert Microsoft Office documents to PDF.<br>
+  Powered by LibreOffice under the hood.
+</p>
 
-## Supported OS
-- Linux
-- MAC
-- Windows
+<p align="center">
+  <a href="https://www.npmjs.com/package/msoffice2pdf"><img src="https://img.shields.io/npm/v/msoffice2pdf.svg" alt="npm version"></a>
+  <a href="https://www.npmjs.com/package/msoffice2pdf"><img src="https://img.shields.io/npm/dm/msoffice2pdf.svg" alt="npm downloads"></a>
+  <a href="https://github.com/shumatsumonobu/msoffice2pdf/blob/main/LICENSE"><img src="https://img.shields.io/npm/l/msoffice2pdf.svg" alt="license"></a>
+</p>
 
-## Requirements
-LibreOffice version 5.3 or higher is required.  
-See [https://www.libreoffice.org/get-help/install-howto/](https://www.libreoffice.org/get-help/install-howto/) for installation instructions.  
+<p align="center">
+  <code>.pptx</code> <code>.ppt</code> <code>.docx</code> <code>.doc</code> <code>.xlsx</code> <code>.xls</code> → <code>.pdf</code>
+</p>
 
-- For example, on Amazon Linux, follow these steps to install LibreOffice
-    1. Install LibreOffice.
-        ```sh
-        sudo amazon-linux-extras enable libreoffice
-        sudo yum -y install libreoffice libreoffice-langpack-ja
-        ```
-    1. Check fonts.
-        ```sh
-        yum list | grep ipa- | grep fonts
-        # ipa-gothic-fonts.noarch                003.03-5.amzn2                @amzn2-core
-        # ipa-mincho-fonts.noarch                003.03-5.amzn2                amzn2-core
-        # ipa-pgothic-fonts.noarch               003.03-5.amzn2                amzn2-core
-        # ipa-pmincho-fonts.noarch               003.03-5.amzn2                amzn2-core
-        ```
-    1. Install fonts.  
-        Install the fonts found earlier.
-        ```sh
-        sudo yum -y install \
-            ipa-gothic-fonts \
-            ipa-mincho-fonts \
-            ipa-pgothic-fonts \
-            ipa-pmincho-fonts
-        ```
+## Quick Start
 
-        If you want to add more fonts, place font files such as ttf and ttc in the home directory of the user running msoffice2pdf (~/.local/share/fonts/).
-- How to install the latest stable LibreOffice.  
-    <!-- NOTE: The RPMs to install in this step are also available [here](softwares/).  -->
-    1. Uninstall the installed LibreOffice.
-        ```sh
-        sudo yum -y remove libreoffice-langpack-ja libreoffice
-        ```
-    1. Install LibreOffice.
-        ```sh
-        cd ~
-        wget https://download.documentfoundation.org/libreoffice/stable/7.4.3/rpm/x86_64/LibreOffice_7.4.3_Linux_x86-64_rpm.tar.gz
-        tar -zxvf LibreOffice_7.4.3_Linux_x86-64_rpm.tar.gz
-        sudo yum -y install LibreOffice_7.4.3.2_Linux_x86-64_rpm//RPMS/*.rpm
-        ```
-
-        If an error occurs here that libcairo.so.2 is missing, install cairo.
-        ```sh
-        sudo yum -y install cairo
-        ```
-        Check the version of LibreOffice installed.
-        ```sh
-        libreoffice7.4 --version
-        # LibreOffice 7.4.3.2 1048a8393ae2eeec98dff31b5c133c5f1d08b890
-        ```
-    1. Installed Japanese language pack.
-        ```sh
-        cd ~
-        wget http://download.documentfoundation.org/libreoffice/stable/7.4.3/rpm/x86_64/LibreOffice_7.4.3_Linux_x86-64_rpm_langpack_ja.tar.gz
-        tar -zxvf LibreOffice_7.4.3_Linux_x86-64_rpm_langpack_ja.tar.gz
-        sudo yum -y install LibreOffice_7.4.3.2_Linux_x86-64_rpm_langpack_ja/RPMS/*.rpm
-        ```
-    1. Test. Convert Word to PDF.
-        ```sh
-        libreoffice7.4 --headless --convert-to pdf:writer_pdf_Export --outdir convert test.docx
-        ```
-
-## Installation
 ```sh
-npm install --save msoffice2pdf
+npm install msoffice2pdf
 ```
 
-## Usage
-1. Load msoffice2pdf.
-    ```js
-    const msoffice2pdf = require('msoffice2pdf');
-    ```
-
-    in Node >v7 you can do (very pretty):
-    ```js
-    import msoffice2pdf from 'msoffice2pdf'
-    ```
-1. Convert office documents to PDF.
-    ```js
-    await msoffice2pdf('sample.pptx', 'sample.pdf');
-    ```
-
-    You can also specify the LibreOffice that msoffice2pdf invokes internally.   
-    If libreOffice is not specified, it will It will automatically look for the following.    
-    - For Linux:  
-        /usr/bin/libreoffice  
-        /usr/bin/soffice  
-        /snap/bin/libreoffice  
-    - For MAC:  
-        /Applications/LibreOffice.app/Contents/MacOS/soffice
-    - For WIndows:    
-        C:\Program Files\LibreOffice*\program\soffice.exe  
-        C:\Program Files (x86)\LibreOffice*\program\soffice.exe
-    ```js
-    await msoffice2pdf('sample.pptx', 'sample.pdf', {
-      libreOfficeBinaryPath: '/opt/libreoffice/program/soffice'
-    });
-    ```
-
-    Use the language option to specify the language of the input file.  
-    Click [here](LANGUAGE-LIST.md) for available language options.
-    ```js
-    await msoffice2pdf('sample.pptx', 'sample.pdf', {
-      language: 'ja'
-    });
-    ```
-
-## msoffice2pdf API
-### Syntax
 ```js
-msoffice2pdf(inputPath, outputPath);
-msoffice2pdf(inputPath, outputPath, {
-  libreOfficeBinaryPath: '/opt/libreoffice/program/soffice'
-});
-msoffice2pdf(inputPath, outputPath, {
-  language: 'ja'
-});
-msoffice2pdf(inputPath, outputPath, {
-  libreOfficeBinaryPath: '/opt/libreoffice/program/soffice',
-  language: 'ja'
-});
+import msoffice2pdf from 'msoffice2pdf';
+
+await msoffice2pdf('presentation.pptx', 'output.pdf');
 ```
 
-### Parameters
-- inputPath: string  
-    Paths to office documents (ppt, pptx, doc, docx, xls, xlsx).
-- outputPath: string  
-    PDF Path.
-- options.libreOfficeBinaryPath?: string  
-    The path to the libreOffice executable (soffice) that you installed.  
-    The default is to use the file found by looking for the following file.  
-    - For Linux:  
-        /usr/bin/libreoffice  
-        /usr/bin/soffice  
-        /snap/bin/libreoffice
-    - For MAC:  
-        /Applications/LibreOffice.app/Contents/MacOS/soffice
-    - For WIndows:  
-        C:\Program Files\LibreOffice*\program\soffice.exe  
-        C:\Program Files (x86)\LibreOffice*\program\soffice.exe
-- options.language?: string  
-    Document Language. Default is undefined.  
-    Click [here](LANGUAGE-LIST.md) for available language options.
-    
-### Return value
-Promise&lt;void&gt;
+That's it. Word, Excel, PowerPoint — all converted to PDF in one line.
 
-### Throws
-- UnsupportedOSError  
-    For unsupported operating systems. msoffice2pdf supports Linux, MAC, and Windows.
-- LibreOfficeNotFoundError  
-    LibreOffice executable not found, please install LibreOffice.
-- SpecifiedLibreOfficeNotFoundError  
-    The specified LibreOffice executable cannot be found.
-- InputFileNotFoundError  
-    The input file to be converted cannot be found.
-- UnsupportedFileError  
-    An unsupported file was specified as the conversion source.  
-    msoffice2pdf supports ppt, pptx, doc, docx, xls, xlsx as conversion sources.
-- UnsupportedLanguageError  
-    An unsupported language was specified.
+## Platforms
 
-## Unit testing
+Linux, macOS, and Windows are all supported.
+
+## Prerequisites
+
+**LibreOffice 5.3+** is required.
+See the [official install guide](https://www.libreoffice.org/get-help/install-howto/) for your platform.
+
+| OS | Command |
+|---|---|
+| Ubuntu / Debian | `sudo apt install -y libreoffice` |
+| Fedora / RHEL 8+ | `sudo dnf install -y libreoffice` |
+| macOS | `brew install --cask libreoffice` |
+| Windows | [Download installer](https://www.libreoffice.org/download/download/) |
+
+**Amazon Linux 2023** does not include LibreOffice in its repositories. Install from RPM.
+Check [the latest version here](https://download.documentfoundation.org/libreoffice/stable/) and replace the version number below:
+
 ```sh
-npm run test
-# > msoffice2pdf@1.0.0 test
-# > jest
-# 
-#  PASS  tests/case-of-exception.test.js
-#   Case of exception
-#     √ Should throw an error for unsupported OS (159 ms)
-#     √ Should throw an error for unsupported input file (2 ms)
-#     √ Should throw an error for input file not found (2 ms)
-#     √ Should throw an error for LibreOffice not found (2 ms)
-#     √ Should throw an error for unsupported language option (3 ms)
-# 
-#  PASS  tests/convert-word97-2003-to-pdf.test.js (19.745 s)
-#   Convert Word97-2003 to PDF
-#     √ Should convert Word97-2003 to PDF (9283 ms)
-#     √ Should convert Word97-2003 to PDF using the language option (8111 ms)
-# 
-#  PASS  tests/convert-word-to-pdf.test.js (19.993 s)
-#   Convert Word to PDF
-#     √ Should convert Word to PDF (9585 ms)
-#     √ Should convert Word to PDF using the language option (8199 ms)
-# 
-#  PASS  tests/convert-powerpoint97-2003-to-pdf.test.js (20.683 s)
-#   Convert PowerPoint97-2003 to PDF
-#     √ Should convert PowerPoint97-2003 to PDF (9990 ms)
-#     √ Should convert PowerPoint97-2003 to PDF using the language option (8349 ms)
-# 
-#  PASS  tests/convert-powerpoint-to-pdf.test.js (21.484 s)
-#   Convert PowerPoint to PDF
-#     √ Should convert PowerPoint to PDF (10715 ms)
-#     √ Should convert PowerPoint to PDF using the language option (8599 ms)
-# 
-#  PASS  tests/convert-excel97-2003-to-pdf.test.js (21.665 s)
-#   Convert Excel97-2003 to PDF
-#     √ Should convert Excel97-2003 to PDF (10967 ms)
-#     √ Should convert Excel97-2003 to PDF using the language option (8539 ms)
-# 
-#  PASS  tests/convert-excel-to-pdf.test.js (21.985 s)
-#   Convert Excel to PDF
-#     √ Should convert Excel to PDF (11462 ms)
-#     √ Should convert Excel to PDF using the language option (8254 ms)
-# 
-# Test Suites: 7 passed, 7 total
-# Tests:       17 passed, 17 total
-# Snapshots:   0 total
-# Time:        22.716 s, estimated 24 s
-# Ran all test suites.
+sudo dnf install -y libXinerama cups-libs
+
+cd /tmp
+wget https://download.documentfoundation.org/libreoffice/stable/26.2.1/rpm/x86_64/LibreOffice_26.2.1_Linux_x86-64_rpm.tar.gz
+tar -xzf LibreOffice_26.2.1_Linux_x86-64_rpm.tar.gz
+sudo dnf install -y LibreOffice_26.2.1*_Linux_x86-64_rpm/RPMS/*.rpm
 ```
+
+> **Note:** RPM installs place the binary at `/opt/libreoffice*/program/soffice` instead of `/usr/bin/libreoffice`. If msoffice2pdf cannot find it automatically, specify the path with the [`libreOfficeBinaryPath`](#options) option.
+
+> Japanese fonts can be placed in `~/.local/share/fonts/`.
+
+## API
+
+### `msoffice2pdf(inputPath, outputPath, options?)`
+
+Converts a Microsoft Office document to PDF using LibreOffice in headless mode.
+Each call spawns an isolated LibreOffice process with its own user profile, so multiple conversions can run in parallel safely.
+
+**Parameters**
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `inputPath` | `string` | Yes | Path to the source document. Supported formats: `.ppt`, `.pptx`, `.doc`, `.docx`, `.xls`, `.xlsx` |
+| `outputPath` | `string` | Yes | Destination path for the generated PDF. Parent directories are created automatically if they don't exist |
+| `options` | [`Options`](#options) | No | Configuration object |
+
+**Returns** `Promise<void>` — Resolves when the PDF has been written to `outputPath`. Rejects with a typed error on failure (see [Errors](#errors)).
+
+### Options
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `libreOfficeBinaryPath` | `string` | Auto-detected | Full path to the LibreOffice `soffice` binary. When omitted, the binary is [auto-detected](#libreoffice-auto-detection) from standard install locations |
+| `language` | `string` | System default | Locale code passed to LibreOffice's `--language` flag (e.g. `'ja'`, `'en-us'`, `'de'`). See [Supported Languages](#supported-languages) for all valid codes |
+
+### Examples
+
+**Basic conversion**
+
+```js
+import msoffice2pdf from 'msoffice2pdf';
+
+await msoffice2pdf('report.docx', 'report.pdf');
+```
+
+**With language option**
+
+```js
+await msoffice2pdf('invoice.xlsx', 'invoice.pdf', {
+  language: 'ja',
+});
+```
+
+**Custom LibreOffice path**
+
+```js
+await msoffice2pdf('slides.pptx', 'slides.pdf', {
+  libreOfficeBinaryPath: '/opt/libreoffice26.2/program/soffice',
+});
+```
+
+**CommonJS**
+
+```js
+const msoffice2pdf = require('msoffice2pdf');
+
+await msoffice2pdf('report.docx', 'report.pdf');
+```
+
+### Errors
+
+All errors extend `Error` and have a descriptive `name` property for programmatic handling.
+
+| Error | `name` | Message example | Thrown when |
+|---|---|---|---|
+| `UnsupportedOSError` | `'UnsupportedOSError'` | `"aix is not supported. msoffice2pdf supports Linux, macOS, and Windows"` | Running on an unsupported platform |
+| `LibreOfficeNotFoundError` | `'LibreOfficeNotFoundError'` | `"Could not find LibreOffice binary. Please install LibreOffice or specify libreOfficeBinaryPath"` | No LibreOffice binary found at any [search path](#libreoffice-auto-detection) |
+| `SpecifiedLibreOfficeNotFoundError` | `'SpecifiedLibreOfficeNotFoundError'` | `"The specified LibreOffice binary was not found: /invalid/path"` | `options.libreOfficeBinaryPath` does not exist |
+| `InputFileNotFoundError` | `'InputFileNotFoundError'` | `"Input file not found: report.docx"` | `inputPath` does not exist |
+| `UnsupportedFileError` | `'UnsupportedFileError'` | `"Unsupported file format. Supported formats: .ppt, .pptx, .doc, .docx, .xls, .xlsx"` | File extension is not one of the supported formats |
+| `UnsupportedLanguageError` | `'UnsupportedLanguageError'` | `"Unsupported language code: xyz"` | `options.language` is not a valid locale code |
+
+```js
+import msoffice2pdf from 'msoffice2pdf';
+
+try {
+  await msoffice2pdf('report.docx', 'report.pdf');
+} catch (err) {
+  switch (err.name) {
+    case 'InputFileNotFoundError':
+      console.error('File does not exist:', err.message);
+      break;
+    case 'LibreOfficeNotFoundError':
+      console.error('Please install LibreOffice first');
+      break;
+    default:
+      throw err;
+  }
+}
+```
+
+### LibreOffice Auto-Detection
+
+When `libreOfficeBinaryPath` is omitted, the following paths are searched in order. The first accessible binary is used.
+
+| OS | Search paths |
+|---|---|
+| Linux | `/usr/bin/libreoffice`, `/usr/bin/soffice`, `/snap/bin/libreoffice`, `/opt/libreoffice*/program/soffice`, `/usr/lib/libreoffice*/program/soffice`, `/usr/lib64/libreoffice*/program/soffice` |
+| macOS | `/Applications/LibreOffice.app/Contents/MacOS/soffice` |
+| Windows | `C:\Program Files\LibreOffice*\program\soffice.exe`, `C:\Program Files (x86)\LibreOffice*\program\soffice.exe` |
+
+Paths with `*` are expanded using glob, so version-numbered directories (e.g. `/opt/libreoffice26.2/`) are matched automatically.
+
+### Supported Languages
+
+| Language | Code | | Language | Code | | Language | Code |
+|---|---|---|---|---|---|---|---|
+| Afrikaans | `af` | | French (Standard) | `fr` | | Norwegian (Nynorsk) | `nn` |
+| Albanian | `sq` | | French (Switzerland) | `fr-ch` | | Polish | `pl` |
+| Arabic (Algeria) | `ar-dz` | | Gaelic (Scotland) | `gd` | | Portuguese (Brazil) | `pt-br` |
+| Arabic (Bahrain) | `ar-bh` | | German (Austria) | `de-at` | | Portuguese (Portugal) | `pt` |
+| Arabic (Egypt) | `ar-eg` | | German (Liechtenstein) | `de-li` | | Punjabi | `pa` |
+| Arabic (Iraq) | `ar-iq` | | German (Luxembourg) | `de-lu` | | Rhaeto-Romanic | `rm` |
+| Arabic (Jordan) | `ar-jo` | | German (Standard) | `de` | | Romanian | `ro` |
+| Arabic (Kuwait) | `ar-kw` | | German (Switzerland) | `de-ch` | | Romanian (Moldova) | `ro-md` |
+| Arabic (Lebanon) | `ar-lb` | | Greek | `el` | | Russian | `ru` |
+| Arabic (Libya) | `ar-ly` | | Hebrew | `he` | | Russian (Moldova) | `ru-md` |
+| Arabic (Morocco) | `ar-ma` | | Hindi | `hi` | | Serbian | `sr` |
+| Arabic (Oman) | `ar-om` | | Hungarian | `hu` | | Slovak | `sk` |
+| Arabic (Qatar) | `ar-qa` | | Icelandic | `is` | | Slovenian | `sl` |
+| Arabic (Saudi Arabia) | `ar-sa` | | Indonesian | `id` | | Sorbian | `sb` |
+| Arabic (Syria) | `ar-sy` | | Irish | `ga` | | Spanish (Argentina) | `es-ar` |
+| Arabic (Tunisia) | `ar-tn` | | Italian (Standard) | `it` | | Spanish (Spain) | `es` |
+| Arabic (U.A.E.) | `ar-ae` | | Italian (Switzerland) | `it-ch` | | Spanish (Mexico) | `es-mx` |
+| Arabic (Yemen) | `ar-ye` | | Japanese | `ja` | | Swedish | `sv` |
+| Basque | `eu` | | Korean | `ko` | | Swedish (Finland) | `sv-fi` |
+| Belarusian | `be` | | Kurdish | `ku` | | Thai | `th` |
+| Bulgarian | `bg` | | Latvian | `lv` | | Tsonga | `ts` |
+| Catalan | `ca` | | Lithuanian | `lt` | | Tswana | `tn` |
+| Chinese (Hong Kong) | `zh-hk` | | Macedonian | `mk` | | Turkish | `tr` |
+| Chinese (PRC) | `zh-cn` | | Malayalam | `ml` | | Ukrainian | `ua` |
+| Chinese (Singapore) | `zh-sg` | | Malaysian | `ms` | | Urdu | `ur` |
+| Chinese (Taiwan) | `zh-tw` | | Maltese | `mt` | | Venda | `ve` |
+| Croatian | `hr` | | Norwegian | `no` | | Vietnamese | `vi` |
+| Czech | `cs` | | Norwegian (Bokmal) | `nb` | | Welsh | `cy` |
+| Danish | `da` | | Dutch (Belgium) | `nl-be` | | Xhosa | `xh` |
+| Dutch (Standard) | `nl` | | English | `en` | | Yiddish | `ji` |
+| English (Australia) | `en-au` | | Estonian | `et` | | Zulu | `zu` |
+| English (Canada) | `en-ca` | | Faeroese | `fo` | | | |
+| English (Ireland) | `en-ie` | | Farsi | `fa` | | | |
+| English (U.K.) | `en-gb` | | Finnish | `fi` | | | |
+| English (U.S.) | `en-us` | | French (Belgium) | `fr-be` | | | |
+
+## Conversion Examples
+
+| Format | Source | Result |
+|---|---|---|
+| PowerPoint | ![](screenshots/evidence/pptx-source.png) | ![](screenshots/evidence/pptx-result.png) |
+| Word | ![](screenshots/evidence/docx-source.png) | ![](screenshots/evidence/docx-result.png) |
+| Excel | ![](screenshots/evidence/xlsx-source.png) | ![](screenshots/evidence/xlsx-result.png) |
 
 ## Author
-**Takuya Motoshima**
 
-* [github/takuya-motoshima](https://github.com/takuya-motoshima)
-* [twitter/TakuyaMotoshima](https://twitter.com/TakuyaMotoshima)
-* [facebook/takuya.motoshima.7](https://www.facebook.com/takuya.motoshima.7)
+**shumatsumonobu** — [GitHub](https://github.com/shumatsumonobu) · [X](https://x.com/shumatsumonobu) · [Facebook](https://www.facebook.com/takuya.motoshima.7)
 
 ## License
+
 [MIT](LICENSE)

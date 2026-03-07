@@ -2,73 +2,92 @@ import path from 'path';
 import fs from 'fs';
 import url from 'url';
 import {execFile} from 'child_process';
-import glob from 'glob';
+import {globSync} from 'glob';
 import tmp from 'tmp';
-import Msoffice2pdfOptions from '~/interfaces/Msoffice2pdfOptions';
-import UnsupportedOSError from '~/exceptions/UnsupportedOSError';
-import LibreOfficeNotFoundError from '~/exceptions/LibreOfficeNotFoundError';
-import SpecifiedLibreOfficeNotFoundError from '~/exceptions/SpecifiedLibreOfficeNotFoundError';
-import InputFileNotFoundError from '~/exceptions/InputFileNotFoundError';
-import UnsupportedFileError from '~/exceptions/UnsupportedFileError';
-import UnsupportedLanguageError from '~/exceptions/UnsupportedLanguageError';
+import Options from '~/interfaces/Options';
+import UnsupportedOSError from '~/errors/UnsupportedOSError';
+import LibreOfficeNotFoundError from '~/errors/LibreOfficeNotFoundError';
+import SpecifiedLibreOfficeNotFoundError from '~/errors/SpecifiedLibreOfficeNotFoundError';
+import InputFileNotFoundError from '~/errors/InputFileNotFoundError';
+import UnsupportedFileError from '~/errors/UnsupportedFileError';
+import UnsupportedLanguageError from '~/errors/UnsupportedLanguageError';
+
+/** Regex matching supported Office file extensions (.ppt, .pptx, .doc, .docx, .xls, .xlsx). */
+const SUPPORTED_EXTENSIONS = /^\.(ppt|doc|xls)x?$/i;
+
+/** Regex matching all valid language/locale codes accepted by the `language` option. */
+const SUPPORTED_LANGUAGES = /^(af|sq|ar-dz|ar-bh|ar-eg|ar-iq|ar-jo|ar-kw|ar-lb|ar-ly|ar-ma|ar-om|ar-qa|ar-sa|ar-sy|ar-tn|ar-ae|ar-ye|eu|be|bg|ca|zh-hk|zh-cn|zh-sg|zh-tw|hr|cs|da|nl-be|nl|en|en-au|en-bz|en-ca|en-ie|en-jm|en-nz|en-za|en-tt|en-gb|en-us|et|fo|fa|fi|fr-be|fr-ca|fr-lu|fr|fr-ch|gd|de-at|de-li|de-lu|de|de-ch|el|he|hi|hu|is|id|ga|it|it-ch|ja|ko|ku|lv|lt|mk|ml|ms|mt|no|nb|nn|pl|pt-br|pt|pa|rm|ro|ro-md|ru|ru-md|sr|sk|sl|sb|es-ar|es-bo|es-cl|es-co|es-cr|es-do|es-ec|es-sv|es-gt|es-hn|es-mx|es-ni|es-pa|es-py|es-pe|es-pr|es|es-uy|es-ve|sv|sv-fi|th|ts|tn|tr|ua|ur|ve|vi|cy|xh|ji|zu)$/;
 
 /**
- * Find the LibreOffice executable (soffice) path.
+ * Find the first accessible LibreOffice binary on the system.
  *
- * @return {string}                   LibreOffice executable (soffice) path.
- * @throws {UnsupportedOSError}       For unsupported operating systems. msoffice2pdf supports Linux, MAC, and Windows.
- * @throws {LibreOfficeNotFoundError} LibreOffice executable not found, please install LibreOffice.
+ * Searches platform-specific candidate paths in order and returns
+ * the first one that exists and is accessible. On Linux and Windows,
+ * glob patterns are used to match version-numbered installation
+ * directories (e.g. `/opt/libreoffice26.2/`).
+ *
+ * @returns The absolute path to the LibreOffice `soffice` binary.
+ * @throws {UnsupportedOSError} If the current OS is not Linux, macOS, or Windows.
+ * @throws {LibreOfficeNotFoundError} If no binary is found at any candidate path.
  */
-function findLibreOfficeBinaryPaths(): string {
-  let libreOfficeBinaryFiles;
-  if (process.platform==='linux')
-    libreOfficeBinaryFiles = [
+function findLibreOfficeBinary(): string {
+  let candidatePaths: string[];
+
+  if (process.platform === 'linux')
+    candidatePaths = [
+      // Package-manager installs (apt, dnf, snap).
       '/usr/bin/libreoffice',
       '/usr/bin/soffice',
-      '/snap/bin/libreoffice'
+      '/snap/bin/libreoffice',
+      // RPM direct installs (e.g. Amazon Linux 2023).
+      ...globSync('/opt/libreoffice*/program/soffice'),
+      ...globSync('/usr/lib/libreoffice*/program/soffice'),
+      ...globSync('/usr/lib64/libreoffice*/program/soffice'),
     ];
-  else if (process.platform==='darwin')
-    libreOfficeBinaryFiles = [
-      '/Applications/LibreOffice.app/Contents/MacOS/soffice'
+  else if (process.platform === 'darwin')
+    candidatePaths = [
+      '/Applications/LibreOffice.app/Contents/MacOS/soffice',
     ];
-  else if (process.platform==='win32')
-    libreOfficeBinaryFiles = [
-      ...glob.sync(path.join(process.env.PROGRAMFILES as string, 'LibreOffice*/program/soffice.exe').replaceAll('\\', '/')),
-      ...glob.sync(path.join(process.env['PROGRAMFILES(X86)'] as string, 'LibreOffice*/program/soffice.exe').replaceAll('\\', '/')),
+  else if (process.platform === 'win32')
+    // globSync requires forward slashes, so backslashes from path.join are normalized.
+    candidatePaths = [
+      ...globSync(path.join(process.env.PROGRAMFILES as string, 'LibreOffice*/program/soffice.exe').replaceAll('\\', '/')),
+      ...globSync(path.join(process.env['PROGRAMFILES(X86)'] as string, 'LibreOffice*/program/soffice.exe').replaceAll('\\', '/')),
     ];
-  else 
+  else
     throw new UnsupportedOSError();
-  const libreOfficeBinaryPath = libreOfficeBinaryFiles.find(libreOfficeBinaryFile => {
+
+  // Check each candidate for existence and read permission.
+  const binaryPath = candidatePaths.find(candidate => {
     try {
-      fs.accessSync(libreOfficeBinaryFile);
+      fs.accessSync(candidate);
       return true;
     } catch {}
     return false;
   });
-  if (!libreOfficeBinaryPath)
+
+  if (!binaryPath)
     throw new LibreOfficeNotFoundError();
-  return libreOfficeBinaryPath;
+  return binaryPath;
 }
 
 /**
- * Create conversion command options.
+ * Build the command-line arguments for LibreOffice headless PDF conversion.
  *
- * @param {string} inputPath              Paths to office documents (ppt, pptx, doc, docx, xls, xlsx).
- * @param {string} outputDir              Directory to output PDF.
- * @param {string} userInstallationDir    Directory where user profiles are created.
- * @param {string} language?              Document Language. Default is undefined.
- *                                        The following can be used.
- *                                        af,sq,ar-dz,ar-bh,ar-eg,ar-iq,ar-jo,ar-kw,ar-lb,ar-ly,ar-ma,ar-om,ar-qa,ar-sa,ar-sy,ar-tn,ar-ae,ar-ye,eu,be,
- *                                        bg,ca,zh-hk,zh-cn,zh-sg,zh-tw,hr,cs,da,nl-be,nl,en,en-au,en-bz,en-ca,en-ie,en-jm,en-nz,en-za,en-tt,
- *                                        en-gb,en-us,et,fo,fa,fi,fr-be,fr-ca,fr-lu,fr,fr-ch,gd,de-at,de-li,de-lu,de,de-ch,el,he,hi,
- *                                        hu,is,id,ga,it,it-ch,ja,ko,ko,ku,lv,lt,mk,ml,ms,mt,no,nb,nn,pl,
- *                                        pt-br,pt,pa,rm,ro,ro-md,ru,ru-md,sr,sk,sl,sb,es-ar,es-bo,es-cl,es-co,es-cr,es-do,es-ec,es-sv,
- *                                        es-gt,es-hn,es-mx,es-ni,es-pa,es-py,es-pe,es-pr,es,es-uy,es-ve,sv,sv-fi,th,ts,tn,tr,ua,ur,ve,
- *                                        vi,cy,xh,ji,zu
- * @return {string[]}                     Conversion command options.
+ * @param inputPath  Path to the source Office document.
+ * @param outputDir  Directory where LibreOffice writes the converted PDF.
+ * @param profileDir Temporary user-profile directory for this invocation.
+ *                   Each call uses a unique profile so that parallel conversions
+ *                   do not interfere with each other.
+ * @param language   Optional locale code for the document (e.g. `'ja'`, `'en-us'`).
+ * @returns An array of command-line arguments to pass to `execFile`.
  */
-function createConversionCommandOptions(inputPath: string, outputDir: string, userInstallationDir: string, language?: string): string[] {
-  const args = [`-env:UserInstallation=${url.pathToFileURL(userInstallationDir)}`, '--headless', '--norestore'];
+function buildConversionArgs(inputPath: string, outputDir: string, profileDir: string, language?: string): string[] {
+  const args = [
+    `-env:UserInstallation=${url.pathToFileURL(profileDir)}`,
+    '--headless',
+    '--norestore',
+  ];
   if (language)
     args.push(`--language=${language}`);
   args.push('--convert-to', 'pdf', inputPath, '--outdir', outputDir);
@@ -76,105 +95,128 @@ function createConversionCommandOptions(inputPath: string, outputDir: string, us
 }
 
 /**
- * Convert office documents (ppt, pptx, doc, docx, xls, xlsx) to PDF.
+ * Move a file, handling cross-device moves gracefully.
  *
- * @param {string} inputPath                      Paths to office documents (ppt, pptx, doc, docx, xls, xlsx).
- * @param {string} outputPath                     PDF Path.
- * @param {string} options.libreOfficeBinaryPath? The path to the libreOffice executable (soffice) that you installed.
- *                                                The default is to use the file found by looking for the following file.
- *                                                For Linux:
- *                                                  /usr/bin/libreoffice
- *                                                  /usr/bin/soffice
- *                                                  /snap/bin/libreoffice
- *                                                For MAC:
- *                                                  /Applications/LibreOffice.app/Contents/MacOS/soffice
- *                                                For WIndows:
- *                                                  C:\Program Files\LibreOffice*\program\soffice.exe
- *                                                  C:\Program Files (x86)\LibreOffice*\program\soffice.exe
- * @param {string} options.language?              Document Language. Default is undefined.
- *                                                The following can be used.
- *                                                af,sq,ar-dz,ar-bh,ar-eg,ar-iq,ar-jo,ar-kw,ar-lb,ar-ly,ar-ma,ar-om,ar-qa,ar-sa,ar-sy,ar-tn,ar-ae,ar-ye,eu,be,
- *                                                bg,ca,zh-hk,zh-cn,zh-sg,zh-tw,hr,cs,da,nl-be,nl,en,en-au,en-bz,en-ca,en-ie,en-jm,en-nz,en-za,en-tt,
- *                                                en-gb,en-us,et,fo,fa,fi,fr-be,fr-ca,fr-lu,fr,fr-ch,gd,de-at,de-li,de-lu,de,de-ch,el,he,hi,
- *                                                hu,is,id,ga,it,it-ch,ja,ko,ko,ku,lv,lt,mk,ml,ms,mt,no,nb,nn,pl,
- *                                                pt-br,pt,pa,rm,ro,ro-md,ru,ru-md,sr,sk,sl,sb,es-ar,es-bo,es-cl,es-co,es-cr,es-do,es-ec,es-sv,
- *                                                es-gt,es-hn,es-mx,es-ni,es-pa,es-py,es-pe,es-pr,es,es-uy,es-ve,sv,sv-fi,th,ts,tn,tr,ua,ur,ve,
- *                                                vi,cy,xh,ji,zu
- * @returns {Promise<void>}
- * @throws {UnsupportedOSError}                   For unsupported operating systems. msoffice2pdf supports Linux, MAC, and Windows.
- * @throws {LibreOfficeNotFoundError}             LibreOffice executable not found, please install LibreOffice.
- * @throws {SpecifiedLibreOfficeNotFoundError}    The specified LibreOffice executable cannot be found.
- * @throws {InputFileNotFoundError}               The input file to be converted cannot be found.
- * @throws {UnsupportedFileError}                 An unsupported file was specified as the conversion source.
- *                                                msoffice2pdf supports ppt, pptx, doc, docx, xls, xlsx as conversion sources.
- * @throws {UnsupportedLanguageError}             An unsupported language was specified.
+ * `fs.renameSync` fails with `EXDEV` when source and destination reside on
+ * different filesystems (e.g. `/tmp` → `/var/www` on Linux). This function
+ * falls back to copy-then-delete in that case.
+ *
+ * @param sourcePath Path of the file to move.
+ * @param destPath   Destination path.
  */
-export default async (inputPath: string, outputPath: string, options?: Msoffice2pdfOptions): Promise<void> => {
+function moveFile(sourcePath: string, destPath: string): void {
+  try {
+    fs.renameSync(sourcePath, destPath);
+  } catch (e: any) {
+    if (e.code === 'EXDEV') {
+      fs.copyFileSync(sourcePath, destPath);
+      fs.unlinkSync(sourcePath);
+    } else {
+      throw e;
+    }
+  }
+}
+
+/**
+ * Convert a Microsoft Office document to PDF using LibreOffice.
+ *
+ * Spawns LibreOffice in headless mode with an isolated user profile,
+ * so multiple conversions can run in parallel safely. The converted PDF
+ * is written to `outputPath`; parent directories are created if needed.
+ *
+ * Supported formats: `.ppt`, `.pptx`, `.doc`, `.docx`, `.xls`, `.xlsx`.
+ *
+ * @param inputPath  Path to the source Office document.
+ * @param outputPath Destination path for the generated PDF.
+ * @param options    Optional configuration (custom binary path, language).
+ * @returns Resolves when the PDF has been written to `outputPath`.
+ *
+ * @throws {InputFileNotFoundError}            If `inputPath` does not exist.
+ * @throws {UnsupportedFileError}              If the file extension is not supported.
+ * @throws {UnsupportedLanguageError}          If `options.language` is not a valid code.
+ * @throws {UnsupportedOSError}                If the OS is not Linux, macOS, or Windows.
+ * @throws {LibreOfficeNotFoundError}          If no LibreOffice binary is found.
+ * @throws {SpecifiedLibreOfficeNotFoundError} If `options.libreOfficeBinaryPath` does not exist.
+ *
+ * @example
+ * // Basic usage
+ * await msoffice2pdf('report.docx', 'report.pdf');
+ *
+ * @example
+ * // With options
+ * await msoffice2pdf('report.docx', 'report.pdf', {
+ *   language: 'ja',
+ *   libreOfficeBinaryPath: '/opt/libreoffice26.2/program/soffice',
+ * });
+ */
+export default async (inputPath: string, outputPath: string, options?: Options): Promise<void> => {
   return new Promise((resolve, reject) => {
     try {
-      // Initialize options.
-      options = Object.assign({
-        libreOfficeBinaryPath: undefined,
-        language: undefined
-      }, options);
+      // Apply defaults so every property is always present.
+      const opts = {
+        libreOfficeBinaryPath: undefined as string | undefined,
+        language: undefined as string | undefined,
+        ...options,
+      };
 
-      // Does the input file exist?
+      // --- Validation ---
+
       if (!fs.existsSync(inputPath))
         throw new InputFileNotFoundError(inputPath);
-      
-      // Check the input file extension.
-      if (!path.extname(inputPath).match(/^\.(ppt|doc|xls)x?$/i))
+
+      if (!path.extname(inputPath).match(SUPPORTED_EXTENSIONS))
         throw new UnsupportedFileError();
 
-      // Check language.
-      if (options.language && !options.language.match(/^(af|sq|ar\-dz|ar\-bh|ar\-eg|ar\-iq|ar\-jo|ar\-kw|ar\-lb|ar\-ly|ar\-ma|ar\-om|ar\-qa|ar\-sa|ar\-sy|ar\-tn|ar\-ae|ar\-ye|eu|be|bg|ca|zh\-hk|zh\-cn|zh\-sg|zh\-tw|hr|cs|da|nl\-be|nl|en|en\-au|en\-bz|en\-ca|en\-ie|en\-jm|en\-nz|en\-za|en\-tt|en\-gb|en\-us|et|fo|fa|fi|fr\-be|fr\-ca|fr\-lu|fr|fr\-ch|gd|de\-at|de\-li|de\-lu|de|de\-ch|el|he|hi|hu|is|id|ga|it|it\-ch|ja|ko|ko|ku|lv|lt|mk|ml|ms|mt|no|nb|nn|pl|pt\-br|pt|pa|rm|ro|ro\-md|ru|ru\-md|sr|sk|sl|sb|es\-ar|es\-bo|es\-cl|es\-co|es\-cr|es\-do|es\-ec|es\-sv|es\-gt|es\-hn|es\-mx|es\-ni|es\-pa|es\-py|es\-pe|es\-pr|es|es\-uy|es\-ve|sv|sv\-fi|th|ts|tn|tr|ua|ur|ve|vi|cy|xh|ji|zu)$/))
-        throw new UnsupportedLanguageError(options.language);
+      if (opts.language && !opts.language.match(SUPPORTED_LANGUAGES))
+        throw new UnsupportedLanguageError(opts.language);
 
-      // Find the LibreOffice executable (soffice) path.
-      let libreOfficeBinaryPath;
-      if (!options.libreOfficeBinaryPath)
-        libreOfficeBinaryPath = findLibreOfficeBinaryPaths();
-      else {
-        if (!fs.existsSync(options.libreOfficeBinaryPath))
-          throw new SpecifiedLibreOfficeNotFoundError(options.libreOfficeBinaryPath);
-        libreOfficeBinaryPath = options.libreOfficeBinaryPath;
+      // --- Resolve LibreOffice binary ---
+
+      let binaryPath: string;
+      if (opts.libreOfficeBinaryPath) {
+        if (!fs.existsSync(opts.libreOfficeBinaryPath))
+          throw new SpecifiedLibreOfficeNotFoundError(opts.libreOfficeBinaryPath);
+        binaryPath = opts.libreOfficeBinaryPath;
+      } else {
+        binaryPath = findLibreOfficeBinary();
       }
 
-      // Randomly create a directory to store user profiles.
-      // By creating user profiles in conversion units, libreOffice can be run multiple times at the same time.
-      const userInstallationDir = tmp.dirSync({prefix: 'msoffice2pdf', unsafeCleanup: true});
+      // --- Execute conversion ---
 
-      // A directory to temporarily place files converted to PDF.
-      const tmpDir = tmp.dirSync({prefix: 'msoffice2pdf', unsafeCleanup: true});
+      // Each invocation gets its own user-profile and staging directories
+      // to allow safe parallel conversions.
+      const userProfileDir = tmp.dirSync({prefix: 'msoffice2pdf', unsafeCleanup: true});
+      const stagingDir = tmp.dirSync({prefix: 'msoffice2pdf', unsafeCleanup: true});
 
-      // Create conversion command options.
-      const args = createConversionCommandOptions(inputPath, tmpDir.name, userInstallationDir.name, options.language);
+      const args = buildConversionArgs(inputPath, stagingDir.name, userProfileDir.name, opts.language);
 
-      // Execute the convert command.
-      execFile(libreOfficeBinaryPath, args, err => {
+      execFile(binaryPath, args, err => {
         if (err) {
-          // Delete temporary directories.
-          userInstallationDir.removeCallback();
-          tmpDir.removeCallback();
-
-          // Return error.
+          userProfileDir.removeCallback();
+          stagingDir.removeCallback();
           return void reject(err);
         }
 
-        // Create the output directory.
-        const outputDir = path.dirname(outputPath);
-        if (!fs.existsSync(outputDir))
-          fs.mkdirSync(outputDir, {recursive: true});
+        try {
+          // Create parent directories for the output path if they don't exist.
+          const outputDir = path.dirname(outputPath);
+          if (!fs.existsSync(outputDir))
+            fs.mkdirSync(outputDir, {recursive: true});
 
-        // Move a temporarily saved PDF file to the specified path.
-        const tmpPdfPath = path.join(tmpDir.name, `${path.parse(inputPath).name}.pdf`);
-        fs.renameSync(tmpPdfPath, outputPath);
+          // LibreOffice writes the PDF to the staging directory using the
+          // input file's basename. Move it to the caller's desired path.
+          const stagedPdfPath = path.join(stagingDir.name, `${path.parse(inputPath).name}.pdf`);
+          moveFile(stagedPdfPath, outputPath);
+        } catch (e) {
+          userProfileDir.removeCallback();
+          stagingDir.removeCallback();
+          return void reject(e);
+        }
 
-        // Delete temporary directories.
-        userInstallationDir.removeCallback();
-        tmpDir.removeCallback();
+        // Clean up temporary directories.
+        userProfileDir.removeCallback();
+        stagingDir.removeCallback();
 
-        // Return success.
         resolve();
       });
     } catch (err) {
